@@ -1,0 +1,91 @@
+networks:
+  radius-net:
+    driver: bridge
+
+services:
+
+  postgres:
+    image: postgres:18-alpine
+    container_name: radius-postgres
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - radius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    container_name: radius-redis
+    networks:
+      - radius-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: python:3.12-slim
+    container_name: radius-api
+    working_dir: /app
+    volumes:
+      - ./api:/app
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+    command: >
+      sh -c "apt-get update -qq && apt-get install -y -qq gcc &&
+             pip install -r requirements.txt -q &&
+             uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+      
+    ports:
+      - "8000:8000"
+    networks:
+      - radius-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  freeradius:
+    image: freeradius/freeradius-server:latest-3.2
+    container_name: radius-freeradius
+    volumes:
+      - ./freeradius/config:/etc/freeradius/
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+      - "1814:1814/udp"
+    networks:
+      - radius-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "radtest healthcheck testing 127.0.0.1 0 testing123 || true"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  pg_data:
