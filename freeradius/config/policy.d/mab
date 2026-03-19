@@ -1,0 +1,13 @@
+policy {
+    mab_auth {
+        if (!&Calling-Station-Id) {
+            reject
+        }
+
+        # MAC adresini normalize et (küçük harf, noktalı virgül)
+        update request {
+            &User-Name := "%{tolower:%{Calling-Station-Id}}"
+            &User-Password := "%{tolower:%{Calling-Station-Id}}"
+        }
+    }
+}

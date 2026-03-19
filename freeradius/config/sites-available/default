@@ -1,0 +1,55 @@
+server default {
+
+    listen {
+        type      = auth
+        ipaddr    = *
+        port      = 1812
+    }
+
+    listen {
+        type      = acct
+        ipaddr    = *
+        port      = 1813
+    }
+
+    authorize {
+        filter_username
+        preprocess
+
+        if (!&User-Password) {
+            update request {
+                &User-Name := "%{tolower:%{Calling-Station-Id}}"
+                &User-Password := "%{tolower:%{Calling-Station-Id}}"
+            }
+        }
+
+        update control {
+            &Auth-Type := Accept
+        }
+    }
+
+    authenticate {
+        Auth-Type Accept {
+            ok
+        }
+    }
+
+    post-auth {
+        rest
+        if (fail) {
+            reject
+        }
+        Post-Auth-Type REJECT {
+            attr_filter.access_reject
+        }
+    }
+
+    preacct {
+        preprocess
+        acct_unique
+    }
+
+    accounting {
+        rest
+    }
+}

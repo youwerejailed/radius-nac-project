@@ -1,0 +1,29 @@
+rest {
+    connect_uri = "http://api:8000"
+    connect_timeout = 4.0
+    timeout         = 4.0
+
+    post-auth {
+        uri    = "${..connect_uri}/auth"
+        method = "POST"
+        body   = "json"
+        data   = '{"username": "%{User-Name}", "password": "%{User-Password}"}'
+    }
+
+    accounting {
+        uri    = "${..connect_uri}/accounting"
+        method = "POST"
+        body   = "json"
+        data   = '{"username": "%{User-Name}", "session_id": "%{Acct-Session-Id}", "unique_id": "%{Acct-Unique-Session-Id}", "nas_ip": "%{NAS-IP-Address}", "status_type": "%{Acct-Status-Type}", "input_octets": "%{Acct-Input-Octets}", "output_octets": "%{Acct-Output-Octets}", "session_time": "%{Acct-Session-Time}", "framed_ip": "%{Framed-IP-Address}", "called_station": "%{Called-Station-Id}", "calling_station": "%{Calling-Station-Id}", "terminate_cause": "%{Acct-Terminate-Cause}"}'
+    }
+
+    pool {
+        start        = 5
+        min          = 4
+        max          = 10
+        spare        = 3
+        uses         = 0
+        lifetime     = 0
+        idle_timeout = 60
+    }
+}
